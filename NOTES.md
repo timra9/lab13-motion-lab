@@ -46,3 +46,21 @@ The width (`Interval(0.25, 0.6)`) and the border radius (`Interval(0.5, 0.8)`) o
 
 **Why does the sample use `AnimatedBuilder` and not `setState` inside an `addListener`?**
 With `AnimatedBuilder` only its `builder` runs on each frame, so only that subtree is rebuilt (here the `Opacity` + `Container`). With `setState` in a listener the whole `State.build` runs on every frame: the `Scaffold`, the app bar and the button as well. (The physics demo does use `setState` in a listener, because the whole alignment of the card depends on it; the falling ball uses `AnimatedBuilder` so that it does not rebuild the card each frame.)
+
+## Part 4 - Hero, Material motion and animated lists
+
+T12: each grid box has a label; both Hero children are wrapped in `ClipRRect` with the same radius (16), and a second Hero `title-$i` carries the label inside a transparent `Material`, so the text keeps its style during the flight. T13: the pre-canned demo has a third tab with a three-step onboarding (`SharedAxisTransition`, horizontal; Back plays it in reverse) and a button that opens a dialog with `showModal` and `FadeScaleTransitionConfiguration`. T14: the shopping list: a new item slides in from the right (`SlideTransition`, `Offset(1, 0)` to zero), a removed row fades and shrinks while still showing its own name with "removing…", Clear all removes a row every 80 ms (measured: the counter shows 2, 1, 0 items at 1, 81 and 161 ms), the count is below the list and an empty list shows "Your shopping list is empty".
+
+**Deviation from the sheet:** the sample `OpenContainer` with a bare `ListTile` printed 5 debug errors at startup ("ListTile background color or ink splashes may be invisible: the ListTile is wrapped in a ColoredBox"), because `OpenContainer` puts a `ColoredBox` between the tile and the nearest `Material`. The tile is now wrapped in `Material(type: MaterialType.transparency)`, as the message suggests; after that the whole demo runs with 0 errors.
+
+**T14 point 5 - the same screen with `AnimatedGrid` in two columns: what changed in the code?**
+The data and the add / remove logic stay the same. Changes: `AnimatedList` becomes `AnimatedGrid` with its own `GlobalKey<AnimatedGridState>`, and it needs a required `gridDelegate` (`SliverGridDelegateWithFixedCrossAxisCount`, 2 columns); `itemBuilder`, `insertItem` and `removeItem` have the same signatures. The behaviour differs, though: in the list the next row slides up smoothly while the removed one shrinks (Rice at y 307, then 267 after 175 ms, then 227), because `SizeTransition` frees space. In the grid every cell has a fixed size from the delegate, so `SizeTransition` frees nothing: Rice stayed at y 397 during the whole removal and then jumped to its new cell (420, 147) at the end. For a grid a scale or fade is the better exit animation.
+
+**Give two Heroes on the same screen the same tag. What error appears, and at what moment?**
+`There are multiple heroes that share the same tag within a subtree. Within each subtree for which heroes are to be animated (i.e. a PageRoute subtree), each Hero must have a unique non-null tag.` It does not appear when the screen is built (checked: no error after the first frame), only when a navigation starts and Flutter looks for heroes to fly.
+
+**Why does `removeItem` need a builder for the removed item, when the item is already gone from `_items`?**
+The list has to keep showing something while the row animates out, and `_items` no longer has the data. The builder draws that last frame sequence (here with the name and "removing…") from the removed object, which is why the code keeps the removed item in a local variable.
+
+**`FadeThroughTransition` or `SharedAxisTransition`: which tells the user that two screens are next to each other in space? Where would you use each?**
+`SharedAxisTransition`: it slides along an axis, which says "this is the next / previous step". I use it for the onboarding steps (and would for drill-down settings). `FadeThroughTransition` is for screens that are not related to each other in space, such as switching between the Inbox and Starred bottom-navigation tabs.
