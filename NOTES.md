@@ -64,3 +64,57 @@ The list has to keep showing something while the row animates out, and `_items` 
 
 **`FadeThroughTransition` or `SharedAxisTransition`: which tells the user that two screens are next to each other in space? Where would you use each?**
 `SharedAxisTransition`: it slides along an axis, which says "this is the next / previous step". I use it for the onboarding steps (and would for drill-down settings). `FadeThroughTransition` is for screens that are not related to each other in space, such as switching between the Inbox and Starred bottom-navigation tabs.
+
+## Part 5 - Custom and designer-made animations
+
+**Sources and licences of the bundled files**
+
+| File | Source | Licence |
+|---|---|---|
+| `assets/lottie/thumbs-up.json` (43,075 bytes) | LottieFiles free animation "Thumbs Up" by pratyush das (`https://lottiefiles.com/14595-thumbs-up`, which redirects to `https://lottiefiles.com/free-animation/thumbs-up-fZvvrpBqTL`). The file was taken from the example assets of the MIT-licensed `xvrh/lottie-flutter` repository: `https://github.com/xvrh/lottie-flutter/blob/master/example/assets/14595-thumbs-up.json` | The LottieFiles page says "Free to use under the Lottie Simple License" (`https://lottiefiles.com/page/license`) |
+| `assets/rive/little_machine.riv` (17,522 bytes) | The official Rive example file from `rive-app/rive-flutter`: `https://github.com/rive-app/rive-flutter/blob/master/example/assets/little_machine.riv`. It has the state machine `State Machine 1` with one trigger input, `Trigger 1` | MIT (licence of the `rive-app/rive-flutter` repository) |
+
+Both files were downloaded on 10 December 2026 from the public repositories above. The Rive file comes from Rive's own example repository, not from the Rive Community marketplace; the Lottie file was not compared byte for byte with LottieFiles' own download.
+
+**T16 / T17:** `RingPainter` (grey track plus teal arc from the top with `StrokeCap.round`, animated to 0.75 with `TweenAnimationBuilder` and `Curves.easeOutCubic`, the percentage in the middle; tapping the ring toggles 0.75 and 0.25) and `DotsPainter` (radius of dot i is `8 + 5 * sin((progress + i / 3) * 2π)`, repainting from the same repeating controller as the wave). **T18:** the Lottie like button: the first tap plays the file forward, the second tap plays it back. **Deviation:** the file is a "pop" animation (layer `Thumbsup_AnimOn` runs frames 0 to 80, then `Thumbsup_AnimOff` makes the thumb leave again until frame 184), so playing it all the way leaves an empty screen. The button therefore plays forward only to frame 75 of 180 (the liked state stays on screen) and reverses back to frame 0, with a grey outlined thumb underneath for the not-liked state. **T19:** `RiveAnimation.asset` with `onInit` creating a `StateMachineController` for `State Machine 1`, added to the artboard, and a Flutter button that fires `Trigger 1` with `findSMI<SMITrigger>`. In the browser the machine changes state after the button is pressed (the eyes narrow and the lights come on).
+
+**Remove `super(repaint: progress)` and run. What stops moving? Why does changing `shouldRepaint` to `true` not fix it?**
+The wave freezes. Measured with a counter in `paint` for a wave alone on the screen over 10 frames of 100 ms: 11 paint calls with `super(repaint: progress)`, only 1 (the first) without it, and still only 1 without it and with `shouldRepaint` returning `true`. `shouldRepaint` is asked only when the widget is rebuilt with a new painter object; nothing rebuilds this widget (the controller does not call `setState`), so the question is never asked. The `repaint` listenable is what makes the render object repaint on every tick. (In my demo screen the dots painter shares the same paint layer and repaints it every frame, which would hide the effect, so it was measured on the wave alone.)
+
+**Open your Lottie JSON and find `fr`, `ip` and `op`. Compute the length and compare it with `composition.duration`.**
+`fr` = 60, `ip` = 0, `op` = 180, so the length is (180 − 0) / 60 = 3.0 s. `composition.duration` is 3000 ms: the same, because the duration is just (`op` − `ip`) frames at `fr` frames per second.
+
+**Name one thing a Rive state machine can do that a Lottie file cannot.**
+React to inputs while it runs: it has inputs (bool, number, trigger) and transitions with conditions between animation states, so Flutter can fire `Trigger 1` and the machine decides what plays next (seen in the demo). A Lottie file is one fixed timeline: code can only play, stop, reverse or seek it.
+
+**When is a `CustomPainter` a better choice than a Lottie file?**
+When the picture comes from data or from the app: the ring is a few lines driven by a `double` (`progress`), takes its colour from a parameter (theme colours are free, in a Lottie file they are baked in), needs no asset file (the Lottie here is 43 KB, the Rive file 17 KB) and has no licence to track. A Lottie / Rive file is better when a designer draws something complicated (an illustration with many layers) that would be a lot of code to paint by hand.
+
+## Checkpoint questions
+
+**1. Trace one frame of the explicit demo, from the screen refresh to the rotated logo.**
+1. `lib/demos/explicit_demo.dart`: `_ExplicitDemoState` (with `SingleTickerProviderStateMixin`) creates the `AnimationController(vsync: this)`; the mixin creates the `Ticker`.
+2. The screen refresh (vsync) makes the engine ask for a frame; the `SchedulerBinding` calls the `Ticker` callback with the elapsed time.
+3. The `AnimationController` (linear 0 to 1 over 2 s) turns the elapsed time into `value` and notifies its listeners and status listeners.
+4. The `CurvedAnimation` `_turns` (created in the same file, `Curves.easeInOut`) reads the controller's value and returns the curved one.
+5. `RotationTransition` (Flutter's `transitions.dart`) listens to `_turns`, rebuilds only itself and passes the new turns to its `Transform`.
+6. The render object (`RenderTransform`) gets the new rotation matrix, repaints, and the compositor shows the rotated logo. The `AnimatedBuilder`s with the "% text" and the slider listen to the controller and rebuild only their own subtrees.
+
+**2. Implicit or explicit: for each, name one demo and why. When would you switch?**
+Implicit: "4 · Implicit" (`AnimatedContainer`, `AnimatedOpacity`, ...): I only change an end value in `setState` and the widget animates from where it is; nothing needs to be played, stopped or synchronised. Explicit: "5 · Explicit" and "9 · Staggered": I need forward / reverse / repeat / stop, a slider to scrub, a status, or several properties on one timeline with intervals. Switch from implicit to explicit when you need to control playback (repeat, stop, reverse, scrub), to chain or overlap several animations, or to drive painting from the value.
+
+**3. What does a Tween decide and what does a Curve decide? Value of `Tween<double>(begin: 100, end: 200)` at half the duration?**
+A `Tween` decides which values: from where to where (here 100 to 200, or two colours). A `Curve` decides how fast: it maps the time progress (0 to 1) to the animation progress. At half the duration: with `Curves.linear` the value is **150.0**; with `Curves.easeIn` it is **131.6** (the curve gives 0.316 at 0.5), so it is **smaller**: easeIn starts slowly and has covered less of the distance.
+
+**4. What does a Hero need to find its partner, and what does AnimatedList need to stay in step with your data? What goes wrong when it is missing?**
+A Hero needs the same non-null `tag` on both routes, unique within each route's subtree. Without a matching tag there is no flight (the new page just appears); a duplicated tag on one screen throws "There are multiple heroes that share the same tag within a subtree" when a navigation starts. `AnimatedList` needs a `GlobalKey<AnimatedListState>` and the data and the list to be changed together with the same index: `_items.insert(0, ...)` with `insertItem(0)`, `_items.removeAt(i)` with `removeItem(i, builder)`. If they disagree, the list shows the wrong item or throws a range error.
+
+**5. Why must every AnimationController be disposed, and why is `vsync` required?**
+A controller owns a `Ticker`. If the `State` is disposed without disposing the controller, the ticker is still active: debug prints `... was disposed with an active Ticker` (seen in Part 3) and in release it leaks, keeps firing frames and calling listeners on a dead `State`. `vsync` ties the ticker to a `TickerProvider` (the State) so that it ticks once per screen refresh and is muted while the screen is not visible, which stops hidden animations from costing battery; without a provider the controller could not be synchronised with the display or silenced.
+
+## Differences from the sheet
+
+- Part 6 (Firebase) is individual work and is not part of this repository.
+- No stretch goals and no screen recording.
+- The `OpenContainer` tile is wrapped in `Material` (Part 4) and the Lottie like button rests on frame 75 with an outlined thumb (Part 5).
+- The home list has twelve rows for the ten types: the second staggered screen (9) and the shopping list (10) are separate rows, each titled with its type number.
