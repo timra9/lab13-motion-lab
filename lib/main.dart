@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show timeDilation;
 
+import 'demos/implicit_demo.dart';
+import 'demos/tween_demo.dart';
+
 void main() {
   timeDilation = 1.0;
   runApp(const MotionLabApp());
@@ -28,8 +31,8 @@ class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   static final demos = <Demo>[
-    Demo('1 · Tween', (_) => const Placeholder()),
-    Demo('4 · Implicit', (_) => const Placeholder()),
+    Demo('1 · Tween', (_) => const TweenDemo()),
+    Demo('4 · Implicit', (_) => const ImplicitDemo()),
   ];
 
   @override
