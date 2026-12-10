@@ -29,3 +29,20 @@ Measured with a small probe: the first frame shows 0.500 and then animates to th
 
 **Which curve in T6 makes the logo go past its end point and come back? Is it still a tween between two values?**
 `elasticOut`. Yes: the tween still goes from 0 to 1 (begin and end do not change); the curve transforms the time so that its output goes above 1 and returns, and the tween extrapolates past the end.
+
+## Part 3 - Explicit, staggered and physics animations
+
+T8: the explicit demo has a `Slider` bound to `_controller.value` (dragging 150 px set it to 70 %), a "Repeat reverse" button (`repeat(reverse: true)`) and a status text from `addStatusListener`. T9: five tiles slide in one after another (at 300 ms the tiles were at x = -272, -481, then off screen; settled at 72). T10: the physics demo has a Drop button: a bounded controller runs `GravitySimulation(2.0, 0, 1, 0)` (the ball reaches the bottom after 1 s), its `completed` status starts a `SpringSimulation` on a second, unbounded controller that lifts the ball back up and settles it. The State uses `TickerProviderStateMixin` because it owns three controllers (card spring, fall, bounce). Measured: the ball falls from y = 72 to 584, hops up to 490, lands again and settles at 584.
+
+**Press Repeat, comment out `_controller.dispose()` and go back. What error appears, and which line of yours causes it?**
+In the widget test (Repeat, then remove the screen):
+`_ExplicitDemoState#932ea(ticker active) was disposed with an active Ticker. _ExplicitDemoState created a Ticker via its SingleTickerProviderStateMixin, but at the time dispose() was called on the mixin, that Ticker was still active.` It is caused by the missing `_controller.dispose()` in `dispose()`: the controller owns the ticker, and the ticker was still running when the State was thrown away (in release it would leak and keep ticking).
+
+**Change `damping: 12` to `damping: 30`. Describe the difference. Which damping gives no overshoot at all?**
+Simulating the spring (stiffness 180, mass 1, from 0 to 1 with a release velocity): with damping 12 the value peaks at 1.208 (overshoots 21 % past the end and comes back, "wobbly"); with damping 30 it peaks at exactly 1.000 and just glides in (slightly faster to settle: about 1.15 s against 1.52 s). Critical damping is 2 × √(180 × 1) = 26.83, so any damping of 26.83 or more gives no overshoot (above that it is overdamped and slower to arrive).
+
+**Which two parts of the staggered animation run at the same time? Change the intervals so every part runs strictly after the previous one.**
+The width (`Interval(0.25, 0.6)`) and the border radius (`Interval(0.5, 0.8)`) overlap between 0.5 and 0.6. Strictly in sequence: opacity `Interval(0.0, 0.25)`, width `Interval(0.25, 0.5)`, radius `Interval(0.5, 0.75)`, color `Interval(0.75, 1.0)`.
+
+**Why does the sample use `AnimatedBuilder` and not `setState` inside an `addListener`?**
+With `AnimatedBuilder` only its `builder` runs on each frame, so only that subtree is rebuilt (here the `Opacity` + `Container`). With `setState` in a listener the whole `State.build` runs on every frame: the `Scaffold`, the app bar and the button as well. (The physics demo does use `setState` in a listener, because the whole alignment of the card depends on it; the falling ball uses `AnimatedBuilder` so that it does not rebuild the card each frame.)
